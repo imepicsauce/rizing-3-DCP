@@ -1,0 +1,49 @@
+'use strict';
+for (const form of document.querySelectorAll('form[data-submit]')) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const button = form.querySelector('button');
+    if (button.disabled) return;
+    const error = form.querySelector('.form-error');
+    error.hidden = true;
+    button.disabled = true;
+    try {
+      const response = await fetch(form.getAttribute('action'), {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { Accept: 'application/json' },
+        credentials: 'same-origin',
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'The request failed.');
+      window.location.assign(result.redirect);
+    } catch (problem) {
+      error.textContent = problem.message || 'Connection interrupted. Retry this form.';
+      error.hidden = false;
+      button.disabled = false;
+    }
+  });
+}
+for (const button of document.querySelectorAll('.print-trigger'))
+  button.addEventListener('click', () => window.print());
+for (const element of document.querySelectorAll('[data-qr]')) {
+  const qr = qrcode(0, 'M');
+  qr.addData(element.dataset.qr);
+  qr.make();
+  element.innerHTML = qr.createSvgTag({ cellSize: 3, margin: 12, scalable: true });
+  element.querySelector('svg').setAttribute('aria-label', 'QR link to the asset record');
+}
+for (const filter of document.querySelectorAll('[data-filter]')) {
+  filter.addEventListener('input', () => {
+    const query = filter.value.toLowerCase();
+    for (const item of filter.closest('fieldset').querySelectorAll('.pick'))
+      item.hidden = !item.textContent.toLowerCase().includes(query);
+  });
+}
+for (const input of document.querySelectorAll('[data-scan]')) {
+  input.addEventListener('change', () => {
+    // USB scanners may emit the complete label URL.
+    const match = [...input.list.options].find((option) => option.dataset.url === input.value.trim());
+    if (match) input.value = match.value;
+  });
+}
