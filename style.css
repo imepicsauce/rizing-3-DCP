@@ -29,6 +29,9 @@ a:hover {
   background: #ffdf44;
 }
 header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   height: 68px;
   display: flex;
   align-items: center;
@@ -812,12 +815,10 @@ body:has(.overview-summary) .shell > * {min-width:0}
 @media screen and (min-width: 801px) {
   .shell > aside {
     position: sticky;
-    top: 0;
+    top: 68px;
     align-self: start;
-    min-height: calc(100vh - 68px);
-    max-height: 100vh;
-    min-height: calc(100dvh - 68px);
-    max-height: 100dvh;
+    height: calc(100vh - 68px);
+    height: calc(100dvh - 68px);
     overflow-y: auto;
   }
   .shell > aside > * {
