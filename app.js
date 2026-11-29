@@ -47,3 +47,15 @@ for (const input of document.querySelectorAll('[data-scan]')) {
     if (match) input.value = match.value;
   });
 }
+
+for (const list of document.querySelectorAll('[data-search-list]')) {
+  const controls = list.querySelector('.list-search');
+  const input = controls.querySelector('input');
+  const rows = [...list.querySelectorAll('tbody tr')];
+  controls.hidden = false;
+  input.addEventListener('input', () => {
+    const term = input.value.trim().toLowerCase();
+    for (const row of rows) row.hidden = !row.textContent.toLowerCase().includes(term);
+    list.querySelector('[data-empty-search]').hidden = rows.some(row => !row.hidden);
+  });
+}

@@ -10,7 +10,7 @@ function settingsPage(): void
     );
     $accounts = array_column($users, 'login', 'id');
     $faculty = array_column(array_filter($users, fn($u) => $u['role'] === 'Faculty'), 'login', 'id');
-    $body = section(
+    $settingsForm = fold(
         'School settings',
         form(
             'school',
@@ -33,7 +33,7 @@ function settingsPage(): void
             $u['enabled'] ? 'Enabled' : 'Disabled',
         ];
     }
-    $body .= section('School accounts', table(['Login', 'Person', 'Role', 'Administration', 'Status'], $r));
+    $body = section('School accounts', table(['Login', 'Person', 'Role', 'Administration', 'Status'], $r));
     $body .= fold(
         'Create an account',
         form(
@@ -124,7 +124,7 @@ function settingsPage(): void
     }
     page(
         'Administration',
-        $body . fold('Recent audit entries', table(['Recorded', 'Staff', 'Action', 'Record'], $audit)),
+        $body . $settingsForm . fold('Recent audit entries', table(['Recorded', 'Staff', 'Action', 'Record'], $audit)),
         'settings',
     );
 }

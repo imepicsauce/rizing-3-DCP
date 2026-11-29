@@ -25,7 +25,7 @@ function countsTable(): string
 function countsPage(): void
 {
     allowed('Property', 'Head', 'ICT');
-    $body = section('Inventory sessions', countsTable());
+    $body = section('Recorded counts', countsTable());
     if (user()['role'] === 'Property') {
         $body .= section(
             'Start a physical count',
@@ -165,11 +165,11 @@ function countPage(string $route): void
         '<div class="report-head"><h2>' .
         e($c['school']) .
         '</h2>' .
-        note('Annual DCP physical inventory · working format pending Division Office verification') .
+        ($closed ? note('Annual DCP physical inventory · working format pending Division Office verification') : '') .
         pairs([
             'Reporting year' => $c['report_year'],
             'Count date' => $c['count_date'],
-            'Snapshot' => $c['finalized'] ?? 'In progress',
+            'Count status' => $closed ? 'Finalized · '.$c['finalized'] : 'In progress',
             'Expected units seen' => "$seen / $expected",
             'Discrepancies' => $exceptions,
         ]) .
@@ -213,6 +213,8 @@ function countPage(string $route): void
         $b[] = [e($batch), ...array_values($stats)];
     }
     $body .= section('Batch totals', table(['Batch', 'Expected', 'Observed', ...STATES, 'Discrepancies'], $b));
+    // Bring unresolved observations to the top while preserving batch/code order within each group.
+    usort($rows, fn($a, $b) => ($a['finding'] === 'Matched') <=> ($b['finding'] === 'Matched'));
     $list = [];
     foreach ($rows as $r) {
         $list[] = [
@@ -229,7 +231,7 @@ function countPage(string $route): void
     }
     $body .= section(
         'Unit observations',
-        table(['Asset / serial', 'Batch / person', 'Expected', 'Observed', 'Finding / review'], $list),
+        ($exceptions ? note('Discrepancies are listed first.') : '') . table(['Asset / serial', 'Batch / person', 'Expected', 'Observed', 'Finding / review'], $list),
     );
     if ($editable) {
         $body .= fold(

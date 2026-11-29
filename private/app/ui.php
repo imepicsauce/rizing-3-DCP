@@ -130,6 +130,15 @@ function table(array $headers, array $body, string $empty = 'No records yet.'): 
         $trs .
         '</tbody></table></div>';
 }
+function searchableList(string $label, string $contents): string
+{
+    if (!str_contains($contents, '<table>')) {
+        return $contents;
+    }
+    return '<div data-search-list><div hidden class="list-search no-print">' .
+        field($label, 'list_search', '', 'search', false) .
+        '</div>' . $contents . '<p hidden data-empty-search>No matching records.</p></div>';
+}
 function chip(string $s): string
 {
     $c = match ($s) {
@@ -179,6 +188,10 @@ function page(string $title, string $body, string $route = '', string $descripti
     if ($u['admin'] && $u['role'] === 'ICT') {
         $links .= navItem('Administration', 'settings', $route);
     }
+    $parents = ['register' => 'Equipment register', 'deliveries' => 'Deliveries', 'handover' => 'Handovers',
+        'documents' => 'Documents', 'counts' => 'Physical counts', 'tickets' => 'Fault tickets', 'home' => $home];
+    $back = isset($parents[$route]) && ($_GET['p'] ?? 'home') !== $route
+        ? '<div class="back-link no-print">'.linkTo('Back to '.$parents[$route], $route).'</div>' : '';
     echo '<a href="#main" class="skip">Skip to content</a><header><a class="brand-link" href="?" aria-label="DTech workspace"><img src="dtech-logo.png" alt="DTech"></a><span class="product">DCP Inventory</span><span class="school">' .
         e($s['school']) .
         '</span></header><div class="shell"><aside><nav aria-label="Workspace">' .
@@ -189,7 +202,7 @@ function page(string $title, string $body, string $route = '', string $descripti
         e(ROLES[$u['role']]) .
         '</small>' .
         form('logout', '', 'Sign out') .
-        '</div></aside><main id="main"><div class="heading"><h1>' .
+        '</div></aside><main id="main">' . $back . '<div class="heading"><h1>' .
         e($title) .
         '</h1>' .
         ($description ? note($description) : '') .
@@ -212,7 +225,6 @@ function loginView(string $error = ''): void
         '<main class="login">' .
             $left .
             '<section class="sign-in"><div><h2>Staff sign-in</h2>' .
-            note('Use your school inventory account.') .
             ($error ? '<p role="alert" class="form-error">' . e($error) . '</p>' : '') .
             form('login', $fields, 'Sign in', [], false) .
             '</div></section></main>',

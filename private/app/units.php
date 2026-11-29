@@ -30,11 +30,11 @@ function receivePage(): void
         note(
             'Enter a serial number per line. For a missing serial, enter “- | reason”. To supply a permanent school asset ID, use “serial | reason | ASSET-ID”. Leave the ID blank for automatic numbering.',
         ) .
-        grid(
+        '<details><summary>Warranty details (optional)</summary>' . grid(
             field('Warranty start', 'warranty_start', '', 'date', false),
             field('Warranty end', 'warranty_end', '', 'date', false),
         ) .
-        field('Warranty details', 'warranty_notes', '', 'text', false);
+        field('Warranty details', 'warranty_notes', '', 'text', false) . '</details>';
     page(
         $id ? 'Add units to delivery' : 'Receive a delivery',
         section('Delivery details', form('review_receive', $f, 'Review units', ['delivery_id' => $id])),
@@ -95,7 +95,7 @@ function handoverPage(): void
         $choices .
         '</div></fieldset>';
     $f .= grid(
-        selectBox('Form', 'kind', opt(['ICS', 'PAR'])),
+        selectBox('Accountability form', 'kind', opt(['ICS', 'PAR'])),
         field('Issue date', 'issued', date('Y-m-d'), 'date'),
         selectBox('Assignment type', 'target', opt(['Teacher', 'Laboratory'])),
         selectBox('Accountable person', 'holder', directory('people')),
@@ -164,7 +164,7 @@ function reviewPage(): void
         $title = 'Review handover';
         $button = 'Confirm handover';
     }
-    page($title, section('Review details', $body . form('confirm', '', $button, ['token' => $token])), '');
+    page($title, section('Details to confirm', $body . form('confirm', '', $button, ['token' => $token])), $r['action'] === 'receive' ? 'deliveries' : 'handover');
 }
 function assetPage(): void
 {
@@ -176,42 +176,53 @@ function assetPage(): void
         'SELECT c.verified,p.name FROM conditions c JOIN users u ON u.id=c.actor JOIN people p ON p.id=u.person_id WHERE asset_id=? ORDER BY c.id DESC LIMIT 1',
         [$id],
     );
-    $body = '<div class="actions">' . chip($a['state']);
+    $actions = '<div class="actions">';
     if ($role === 'Faculty') {
-        $body .= linkTo('Report a fault', 'fault', ['id' => $id], 'button');
+        $actions .= linkTo('Report a fault', 'fault', ['id' => $id], 'button');
     }
     if ($role === 'ICT') {
-        $body .= linkTo('Print asset label', 'label', ['id' => $id], 'button');
+        $actions .= linkTo('Print asset label', 'label', ['id' => $id], 'button');
     }
     if ($role === 'Property' && $a['state'] === 'Serviceable') {
-        $body .= linkTo(
+        $actions .= linkTo(
             $a['assignment_id'] ? 'Transfer unit' : 'Issue unit',
             'handover',
             ['id' => $id, 'mode' => $a['assignment_id'] ? 'Transfer' : 'Issue'],
             'button',
         );
     }
-    $body .=
-        '</div>' .
-        section(
-            'Unit record',
-            pairs([
-                'Equipment' => $a['model'],
-                'Category' => $a['category'],
-                'Serial number' => $a['serial'] ?? 'Missing · ' . $a['missing_reason'],
-                'DCP batch' => $a['batch'],
-                'Delivery' => $a['delivery_ref'],
-                'Received' => $a['received'],
-                'Physical location' => $a['room'],
-                'Accountable person' => $a['holder'] ?? 'Unassigned',
-                'Handover document' => $a['document_ref'] ?? 'None',
-                'Condition verified by' => ($last['name'] ?? 'Unknown') . ' · ' . ($last['verified'] ?? ''),
-                'Warranty today' => warranty($a, date('Y-m-d')),
-                'Warranty start' => $a['warranty_start'],
-                'Warranty end' => $a['warranty_end'],
-                'Warranty details' => $a['warranty_notes'] ?: 'None recorded',
-            ]),
-        );
+    $document = $a['document_ref'] ?? 'No active handover';
+    if ($a['document_id'] && $role !== 'Faculty') {
+        $document = linkTo($document, 'document', ['id' => $a['document_id']]);
+    } else {
+        $document = e($document);
+    }
+    $body = section('Current assignment', chip($a['state']) . pairs([
+        'Location' => $a['room'], 'Accountable person' => $a['holder'] ?? 'Unassigned',
+        'Serial number' => $a['serial'] ?? 'Missing · ' . $a['missing_reason'],
+    ]) . '<p>Handover document · ' . $document . '</p>' . $actions . '</div>');
+    $active = [];
+    $previous = [];
+    foreach (rows('SELECT id,fault,status FROM tickets WHERE asset_id=? ORDER BY id DESC', [$id]) as $t) {
+        $row = [linkTo('#' . $t['id'], 'ticket', ['id' => $t['id']]), e($t['fault']), chip($t['status'])];
+        if (in_array($t['status'], ['Open', 'In Progress'], true)) {
+            $active[] = $row;
+        } else {
+            $previous[] = $row;
+        }
+    }
+    $headers = ['Ticket', 'Fault', 'Status'];
+    $body .= section('Active fault tickets', table($headers, $active, 'No active tickets for this unit.'));
+    if ($previous) {
+        $body .= fold('Previous fault tickets (' . count($previous) . ')', table($headers, $previous));
+    }
+    $body .= fold('Receipt, warranty and verification', pairs([
+        'Category' => $a['category'], 'DCP batch' => $a['batch'], 'Delivery' => $a['delivery_ref'],
+        'Received' => $a['received'], 'Warranty today' => warranty($a,date('Y-m-d')),
+        'Warranty start' => $a['warranty_start'], 'Warranty end' => $a['warranty_end'],
+        'Warranty details' => $a['warranty_notes'] ?: 'None recorded',
+        'Condition verified by' => ($last['name'] ?? 'Unknown').' · '.($last['verified'] ?? ''),
+    ]));
     if ($role === 'Property') {
         $body .= fold(
             'Update physical location',
@@ -267,11 +278,6 @@ function assetPage(): void
             form('correct', $f, 'Save correction', ['id' => $id]),
         );
     }
-    $tickets = [];
-    foreach (rows('SELECT * FROM tickets WHERE asset_id=? ORDER BY id DESC', [$id]) as $t) {
-        $tickets[] = [linkTo('#' . $t['id'], 'ticket', ['id' => $t['id']]), e($t['fault']), chip($t['status'])];
-    }
-    $body .= section('Fault tickets', table(['Ticket', 'Fault', 'Status'], $tickets));
     if ($role !== 'Faculty') {
         $docRows = [];
         foreach (
@@ -291,7 +297,7 @@ function assetPage(): void
                 e($s['end_reason'] ?? '—'),
             ];
         }
-        $body .= section(
+        $body .= fold(
             'Accountability history',
             table(
                 ['Document', 'Original recipient', 'Issued', 'Ended', 'Return condition', 'Reason'],
@@ -311,8 +317,8 @@ function assetPage(): void
     }
     page(
         $a['code'],
-        $body . section('Unit history', table(['Recorded', 'Event', 'Details', 'Staff'], $history)),
-        'register',
+        $body . fold('Unit history', table(['Recorded', 'Event', 'Details', 'Staff'], $history)),
+        $role === 'Faculty' ? 'home' : 'register',
         $a['model'],
     );
 }
@@ -347,13 +353,12 @@ function ticketPage(): void
     $a = asset($t['asset_id']);
     $body = section(
         'Fault report',
-        unitLink($a) .
+        '<p>'.e($t['fault']).'</p>' . unitLink($a) .
             pairs([
                 'Model' => $a['model'],
                 'Incident date' => $t['incident'],
                 'Reported by' => $t['name'],
-                'Fault' => $t['fault'],
-                'Status' => $t['status'],
+                'Ticket status' => $t['status'],
                 'Warranty at incident' => $t['warranty'],
                 'Official condition' => $a['state'],
             ]),

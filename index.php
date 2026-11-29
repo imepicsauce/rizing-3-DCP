@@ -156,7 +156,7 @@ try {
                 'Deliveries',
                 ($u['role'] === 'ICT'
                     ? '<div class="actions">' . linkTo('Receive delivery', 'receive', [], 'button') . '</div>'
-                    : '') . section('Delivery register', deliveryTable()),
+                    : '') . section('Delivery register', searchableList('Find a delivery by reference, batch or model', deliveryTable())),
                 $route,
             );
             break;
@@ -177,7 +177,7 @@ try {
             break;
         case 'documents':
             allowed('Property', 'ICT', 'Head');
-            page('Accountability documents', section('Issued forms', documentTable()), $route);
+            page('Accountability documents', section('Issued forms', searchableList('Find a document by reference or recipient', documentTable())), $route);
             break;
         case 'document':
             documentPage();
@@ -192,7 +192,7 @@ try {
                     form(
                         'ticket_open',
                         field('Incident date', 'incident', date('Y-m-d'), 'date') .
-                            area('Describe the fault', 'fault'),
+                            area('What went wrong?', 'fault'),
                         'Submit fault report',
                         ['id' => $a['id']],
                     ),
@@ -204,7 +204,11 @@ try {
             ticketPage();
             break;
         case 'tickets':
-            page('Fault tickets', section('Technical queue', ticketTable()), $route);
+            $active = ($_GET['view'] ?? '') === 'active';
+            $views = '<div class="actions">' .
+                linkTo('Active tickets', 'tickets', ['view'=>'active'], $active ? 'button' : 'button light') .
+                linkTo('All tickets', 'tickets', [], $active ? 'button light' : 'button') . '</div>';
+            page('Fault tickets', $views . section($active ? 'Open and in progress' : 'Ticket register', ticketTable($active)), $route);
             break;
         case 'counts':
             countsPage();

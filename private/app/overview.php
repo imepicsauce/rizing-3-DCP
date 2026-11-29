@@ -58,7 +58,7 @@ function registerPage(bool $personal = false): void
         hide('p', $personal ? 'home' : 'register') .
         (isset($_GET['delivery']) ? hide('delivery', integer($_GET, 'delivery')) : '') .
         $filters .
-        '<button>Search</button></form>';
+        '<button>Search</button>' . (count($where) > 1 ? linkTo('Clear filters', $personal ? 'home' : 'register') : '') . '</form>';
     page(
         $personal ? 'My Equipment' : 'Equipment register',
         $filter . section(count($rows) . ' units', unitTable($rows, $personal)),
@@ -167,15 +167,16 @@ function dashboard(): void
         $body .=
             '<div class="actions">' .
             linkTo('Receive delivery', 'receive', [], 'button') .
+            linkTo('Work on fault tickets', 'tickets', ['view' => 'active'], 'button light') .
             '</div>' .
-            $metric . section('Technical queue', ticketTable(true, 8, $batch)) .
-            section('Recent deliveries', deliveryTable(4, $batch));
+            section('School-wide technical queue', ticketTable(true, 8)) .
+            section('Recent school-wide deliveries', deliveryTable(4)) . $metric;
     } elseif ($role === 'Property') {
         $body .=
             '<div class="actions">' .
-            linkTo('Start handover', 'handover', [], 'button') .
+            linkTo('Issue equipment', 'handover', [], 'button') .
             linkTo('Receive a return', 'register', ['assignment' => 'Assigned'], 'button light') .
-            linkTo('Resume physical count', 'counts', [], 'button light') .
+            linkTo('Physical count', 'counts', [], 'button light') .
             '</div>' .
             $metric . section('Recent school-wide handovers', documentTable(5));
     } else {
