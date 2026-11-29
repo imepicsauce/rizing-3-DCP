@@ -107,9 +107,9 @@ function section(string $title, string $body): string
 {
     return '<section class="panel"><h2>' . e($title) . '</h2>' . $body . '</section>';
 }
-function fold(string $title, string $body): string
+function fold(string $title, string $body, string $id = ''): string
 {
-    return '<details class="panel"><summary>' . e($title) . '</summary>' . $body . '</details>';
+    return '<details class="panel"' . ($id ? ' id="' . e($id) . '"' : '') . '><summary>' . e($title) . '</summary>' . $body . '</details>';
 }
 function table(array $headers, array $body, string $empty = 'No records yet.'): string
 {
@@ -143,8 +143,8 @@ function chip(string $s): string
 {
     $c = match ($s) {
         'Serviceable', 'Matched', 'Closed', 'Resolved' => 'good',
-        'For Repair', 'Mismatch', 'In Progress' => 'warn',
-        'Missing', 'Condemned' => 'bad',
+        'For Repair', 'Mismatch', 'In Progress', 'Expiring' => 'warn',
+        'Missing', 'Condemned', 'Expired' => 'bad',
         default => 'neutral',
     };
     return '<span class="chip ' . $c . '">' . e($s) . '</span>';
@@ -180,7 +180,9 @@ function page(string $title, string $body, string $route = '', string $descripti
     }
     $links .= navItem('Fault tickets', 'tickets', $route);
     if ($u['role'] !== 'Faculty') {
-        $links .= navItem('Documents', 'documents', $route) . navItem('Physical counts', 'counts', $route);
+        $links .= navItem('Maintenance log', 'maintenance', $route) .
+            navItem('Documents', 'documents', $route) . navItem('Physical counts', 'counts', $route) .
+            navItem('Inventory report', 'inventory', $route);
     }
     if ($u['role'] === 'Property') {
         $links .= navItem('Handovers', 'handover', $route);
@@ -201,6 +203,7 @@ function page(string $title, string $body, string $route = '', string $descripti
         '</b><small>' .
         e(ROLES[$u['role']]) .
         '</small>' .
+        linkTo('Change password', 'password', [], $route === 'password' ? 'current' : '') .
         form('logout', '', 'Sign out') .
         '</div></aside><main id="main">' . $back . '<div class="heading"><h1>' .
         e($title) .

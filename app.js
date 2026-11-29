@@ -59,3 +59,36 @@ for (const list of document.querySelectorAll('[data-search-list]')) {
     list.querySelector('[data-empty-search]').hidden = rows.some(row => !row.hidden);
   });
 }
+
+// Live dashboard: re-fetch this page every 30 s and swap in the [data-live] sections.
+// Skips a refresh while the tab is hidden or the user is working inside a section.
+const liveStatus = document.querySelector('[data-live-status]');
+if (liveStatus) {
+  const refresh = async () => {
+    if (document.hidden) return;
+    try {
+      const response = await fetch(window.location.href, {
+        headers: { 'X-Live-Refresh': '1' },
+        credentials: 'same-origin',
+      });
+      const fresh = new DOMParser().parseFromString(await response.text(), 'text/html');
+      if (!response.ok || !fresh.querySelector('[data-live-status]')) {
+        // Signed out or session expired: stop polling and show the real page state.
+        clearInterval(timer);
+        liveStatus.textContent = 'Live updates paused · reload the page';
+        return;
+      }
+      for (const section of document.querySelectorAll('[data-live]')) {
+        const next = fresh.querySelector(`[data-live="${section.dataset.live}"]`);
+        if (next && !section.contains(document.activeElement)) section.replaceWith(next);
+      }
+      liveStatus.textContent = fresh.querySelector('[data-live-status]').textContent;
+    } catch {
+      liveStatus.textContent = 'Live updates interrupted · retrying';
+    }
+  };
+  const timer = setInterval(refresh, 30000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refresh();
+  });
+}

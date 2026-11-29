@@ -1,0 +1,240 @@
+<?php
+// School-wide reports: current inventory snapshot, warranty watch, condition review
+// queue and the maintenance / diagnostic log.
+
+const WARRANTY_WINDOW_DAYS = 90;
+
+function liveSection(string $id, string $title, string $body): string
+{
+    return '<section class="panel" data-live="' . e($id) . '"><h2>' . e($title) . '</h2>' . $body . '</section>';
+}
+
+// Units whose warranty has ended or ends within the window; condemned units are excluded.
+function warrantyWatch(int $limit = 20): string
+{
+    $rows = rows(
+        "SELECT *,DATEDIFF(warranty_end,CURDATE()) days_left FROM register_units
+         WHERE state<>'Condemned' AND warranty_end IS NOT NULL AND warranty_end<=CURDATE()+INTERVAL " .
+            WARRANTY_WINDOW_DAYS .
+            ' DAY ORDER BY warranty_end,code LIMIT ' .
+            (int) $limit,
+    );
+    $r = [];
+    foreach ($rows as $a) {
+        $days = (int) $a['days_left'];
+        $r[] = [
+            unitLink($a) . '<small>' . e($a['serial'] ?? 'Serial unrecorded') . '</small>',
+            e($a['model']) . '<small>' . e($a['batch']) . '</small>',
+            e($a['room']) . '<small>' . e($a['holder'] ?? 'Unassigned') . '</small>',
+            chip($days < 0 ? 'Expired' : 'Expiring') .
+            '<small>' .
+            e($a['warranty_end'] . ' · ' . ($days < 0 ? abs($days) . ' days ago' : ($days === 0 ? 'today' : "in $days days"))) .
+            '</small>',
+        ];
+    }
+    $unknown = (int) one(
+        "SELECT COUNT(*) n FROM assets WHERE state<>'Condemned' AND warranty_end IS NULL",
+    )['n'];
+    return table(
+        ['Asset / serial', 'Equipment / batch', 'Location / person', 'Warranty'],
+        $r,
+        'No warranty has ended or ends in the next ' . WARRANTY_WINDOW_DAYS . ' days.',
+    ) . ($unknown ? note("$unknown active units have no warranty end date recorded.") : '');
+}
+
+// Units whose official condition disagrees with their fault tickets.
+function conditionReviewRows(): array
+{
+    return rows(
+        "SELECT r.*,
+            (SELECT COUNT(*) FROM tickets t WHERE t.asset_id=r.id AND t.status IN ('Open','In Progress')) active_tickets
+         FROM register_units r
+         WHERE (r.state='Serviceable' AND EXISTS (SELECT 1 FROM tickets t WHERE t.asset_id=r.id AND t.status IN ('Open','In Progress')))
+            OR (r.state='For Repair' AND NOT EXISTS (SELECT 1 FROM tickets t WHERE t.asset_id=r.id AND t.status IN ('Open','In Progress')))
+         ORDER BY r.code",
+    );
+}
+function conditionReview(): string
+{
+    $r = [];
+    foreach (conditionReviewRows() as $a) {
+        $broken = $a['state'] === 'Serviceable';
+        $r[] = [
+            unitLink($a) . '<small>' . e($a['model']) . '</small>',
+            chip($a['state']),
+            e(
+                $broken
+                    ? $a['active_tickets'] . ' active fault ticket(s). Verify whether the unit is For Repair.'
+                    : 'No active fault ticket. Verify whether it is repaired (Serviceable) or Condemned.',
+            ),
+            '<a href="' . e(url('asset', ['id' => $a['id']])) . '#condition">Record condition</a>',
+        ];
+    }
+    return table(
+        ['Asset', 'Official condition', 'Why it needs review', ''],
+        $r,
+        'Every official condition agrees with the fault tickets.',
+    );
+}
+
+function inventoryRows(int $batch): array
+{
+    return rows(
+        'SELECT * FROM register_units' . ($batch ? ' WHERE batch_id=?' : '') . ' ORDER BY batch,code',
+        $batch ? [$batch] : [],
+    );
+}
+function inventorySummary(array $units, int $batch): array
+{
+    $expected = [];
+    foreach (
+        rows(
+            'SELECT b.code,COALESCE(SUM(d.expected),0) n FROM batches b LEFT JOIN deliveries d ON d.batch_id=b.id' .
+                ($batch ? ' WHERE b.id=?' : '') .
+                ' GROUP BY b.id ORDER BY b.code',
+            $batch ? [$batch] : [],
+        )
+        as $b
+    ) {
+        $expected[$b['code']] = (int) $b['n'];
+    }
+    $s = [];
+    foreach ($expected as $code => $n) {
+        $s[$code] = ['Expected' => $n, 'Registered' => 0, 'Serviceable' => 0, 'For Repair' => 0, 'Condemned' => 0, 'Assigned' => 0];
+    }
+    foreach ($units as $a) {
+        $s[$a['batch']]['Registered']++;
+        $s[$a['batch']][$a['state']]++;
+        if ($a['assignment_id']) {
+            $s[$a['batch']]['Assigned']++;
+        }
+    }
+    foreach ($s as &$v) {
+        $v['Readiness'] = $v['Registered'] ? round((100 * $v['Serviceable']) / $v['Registered'], 1) . '%' : '—';
+    }
+    return $s;
+}
+function inventoryCsv(array $units, array $summary, string $scope): void
+{
+    $s = settings();
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="DCP-inventory-' . date('Y-m-d') . '.csv"');
+    $f = fopen('php://output', 'w');
+    fwrite($f, "\xEF\xBB\xBF");
+    csvLine($f, ['Current DCP inventory · register snapshot']);
+    csvLine($f, ['School', 'Scope', 'Generated', 'Generated by']);
+    csvLine($f, [$s['school'], $scope, date('Y-m-d H:i'), user()['name']]);
+    csvLine($f, []);
+    csvLine($f, ['Batch', 'Expected', 'Registered', ...STATES, 'Assigned', 'Readiness']);
+    foreach ($summary as $name => $v) {
+        csvLine($f, [$name, ...array_values($v)]);
+    }
+    csvLine($f, []);
+    csvLine($f, ['Asset ID', 'Batch', 'Category', 'Model', 'Serial', 'Location', 'Accountable person', 'Handover document', 'Condition', 'Received', 'Warranty end', 'Warranty today']);
+    $today = date('Y-m-d');
+    foreach ($units as $a) {
+        csvLine($f, [
+            $a['code'], $a['batch'], $a['category'], $a['model'], $a['serial'] ?? 'Missing · ' . $a['missing_reason'],
+            $a['room'], $a['holder'] ?? '', $a['document_ref'] ?? '', $a['state'], $a['received'],
+            $a['warranty_end'] ?? '', warranty($a, $today),
+        ]);
+    }
+    fclose($f);
+}
+function inventoryPage(string $route): void
+{
+    allowed('Head', 'ICT', 'Property');
+    $batch = integer(['batch' => $_GET['batch'] ?? 0], 'batch', 0);
+    $batches = [0 => 'Whole school'] + array_column(rows('SELECT id,code FROM batches ORDER BY code'), 'code', 'id');
+    $scope = $batches[$batch] ?? fail('Unknown batch.', 404);
+    $units = inventoryRows($batch);
+    $summary = inventorySummary($units, $batch);
+    if ($route === 'inventory_csv') {
+        inventoryCsv($units, $summary, $scope);
+        return;
+    }
+    $args = $batch ? ['batch' => $batch] : [];
+    $body =
+        '<form class="filters no-print" method="get">' . hide('p', 'inventory') .
+        selectBox('Inventory scope', 'batch', $batches, $batch) . '<button>Apply</button></form>' .
+        '<div class="actions no-print">' . printButton('Print report') .
+        linkTo('Export CSV', 'inventory_csv', $args, 'button light') . '</div>' .
+        note('This is the live equipment register as of now. For the annual submission backed by a physical verification, use a finalized physical count.') .
+        '<div class="report-head"><h2>' . e(settings()['school']) . '</h2>' .
+        pairs(['Scope' => $scope, 'Generated' => date('Y-m-d H:i'), 'Generated by' => user()['name'], 'Registered units' => count($units)]) .
+        '</div>';
+    $b = [];
+    foreach ($summary as $name => $v) {
+        $b[] = [e($name), ...array_map('e', array_values($v))];
+    }
+    $body .= section('Batch totals', table(['Batch', 'Expected', 'Registered', ...STATES, 'Assigned', 'Readiness'], $b));
+    $today = date('Y-m-d');
+    $list = [];
+    foreach ($units as $a) {
+        $list[] = [
+            unitLink($a) . '<small>' . e($a['serial'] ?? 'Serial unrecorded') . '</small>',
+            e($a['category'] . ' · ' . $a['model']) . '<small>' . e($a['batch']) . '</small>',
+            e($a['room']) . '<small>' . e($a['holder'] ?? 'Unassigned') . '</small>',
+            chip($a['state']),
+            e(warranty($a, $today)) . '<small>' . e($a['warranty_end'] ?? '') . '</small>',
+        ];
+    }
+    $body .= section('Units', table(['Asset / serial', 'Equipment / batch', 'Location / person', 'Condition', 'Warranty'], $list, 'No units are registered in this scope.'));
+    page('Current inventory report', $body, 'inventory');
+}
+
+function maintenancePage(): void
+{
+    allowed('ICT', 'Head', 'Property');
+    $type = choice(['type' => ($_GET['type'] ?? '') ?: 'All'], 'type', ['All', 'Preventive', 'Repair']);
+    $from = ($_GET['from'] ?? '') !== '' ? day($_GET, 'from') : '';
+    $to = ($_GET['to'] ?? '') !== '' ? day($_GET, 'to') : '';
+    $where = ['1=1'];
+    $args = [];
+    if ($type === 'Preventive') {
+        $where[] = 'm.ticket_id IS NULL';
+    } elseif ($type === 'Repair') {
+        $where[] = 'm.ticket_id IS NOT NULL';
+    }
+    if ($from) {
+        $where[] = 'm.work_date>=?';
+        $args[] = $from;
+    }
+    if ($to) {
+        $where[] = 'm.work_date<=?';
+        $args[] = $to;
+    }
+    $records = rows(
+        'SELECT m.*,r.code,r.model,r.batch,p.name staff,t.status ticket_status FROM maintenance m
+         JOIN register_units r ON r.id=m.asset_id JOIN users u ON u.id=m.actor JOIN people p ON p.id=u.person_id
+         LEFT JOIN tickets t ON t.id=m.ticket_id WHERE ' . implode(' AND ', $where) . ' ORDER BY m.work_date DESC,m.id DESC LIMIT 500',
+        $args,
+    );
+    $r = [];
+    foreach ($records as $m) {
+        $r[] = [
+            e($m['work_date']),
+            linkTo($m['code'], 'asset', ['id' => $m['asset_id']], 'asset-id') . '<small>' . e($m['model']) . '</small>',
+            $m['ticket_id']
+                ? linkTo('Repair · ticket #' . $m['ticket_id'], 'ticket', ['id' => $m['ticket_id']]) . '<small>' . e($m['ticket_status']) . '</small>'
+                : 'Preventive',
+            e($m['diagnostics']),
+            e($m['action_taken']),
+            e($m['outcome']),
+            e($m['staff']),
+        ];
+    }
+    $filters =
+        '<form class="filters no-print" method="get">' . hide('p', 'maintenance') .
+        selectBox('Work type', 'type', opt(['All', 'Preventive', 'Repair']), $type) .
+        field('From', 'from', $from, 'date', false) . field('To', 'to', $to, 'date', false) .
+        '<button>Apply</button>' . (count($where) > 1 ? linkTo('Clear filters', 'maintenance') : '') . '</form>';
+    $actions = '<div class="actions no-print">' . printButton('Print log') . '</div>' .
+        (user()['role'] === 'ICT' ? note('To log preventive maintenance, open the unit from the equipment register and use “Log preventive maintenance”.') : '');
+    page(
+        'Maintenance & diagnostics log',
+        $filters . $actions .
+            section(count($records) . ' work records', table(['Date', 'Asset', 'Type', 'Diagnostics', 'Action taken', 'Outcome', 'Staff'], $r, 'No maintenance or diagnostic work matches this view.')),
+        'maintenance',
+    );
+}

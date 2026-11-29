@@ -1,4 +1,33 @@
 <?php
+function passwordPage(): void
+{
+    $forced = !empty($_SESSION['must_change']);
+    $f =
+        field('Current password', 'current', '', 'password', true, 'autocomplete="current-password"') .
+        field(
+            'New password · 12–72 bytes',
+            'new_password',
+            '',
+            'password',
+            true,
+            'autocomplete="new-password" minlength="12" maxlength="72"',
+        ) .
+        field(
+            'Confirm new password',
+            'confirm_password',
+            '',
+            'password',
+            true,
+            'autocomplete="new-password" minlength="12" maxlength="72"',
+        );
+    page(
+        'Change password',
+        ($forced
+            ? '<p role="alert" class="form-error">Your account still uses its initial password, which is published in the staff guide. Choose a new password to continue.</p>'
+            : '') . section('Your password', form('password', $f, 'Change password')),
+        'password',
+    );
+}
 function settingsPage(): void
 {
     adminOnly();

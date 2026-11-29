@@ -243,6 +243,7 @@ function assetPage(): void
                 'Save condition',
                 ['id' => $id],
             ),
+            'condition',
         );
         if ($a['assignment_id']) {
             $body .= fold(
@@ -388,7 +389,6 @@ function ticketPage(): void
 function labelPage(): void
 {
     allowed('ICT');
-    $base = rtrim(getenv('BASE_URL') ?: 'http://localhost:8080', '/');
     $units = isset($_GET['delivery'])
         ? rows('SELECT * FROM register_units WHERE delivery_id=? ORDER BY code', [integer($_GET, 'delivery')])
         : [asset(integer($_GET, 'id'))];
@@ -403,7 +403,7 @@ function labelPage(): void
     foreach ($units as $a) {
         $body .=
             '<article class="asset-label"><div data-qr="' .
-            e($base . '/' . url('asset', ['id' => $a['id']])) .
+            e(assetUrl((int) $a['id'])) .
             '"></div><div><small>DTech · School asset</small><b>' .
             e($a['code']) .
             '</b><span>' .

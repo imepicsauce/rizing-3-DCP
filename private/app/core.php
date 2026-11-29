@@ -173,6 +173,27 @@ function warranty(array $a, string $on): string
     }
     return $on < ($a['warranty_start'] ?? $a['received']) ? 'Before coverage' : 'Under warranty';
 }
+// Absolute address of the app, used in QR labels. BASE_URL overrides detection;
+// otherwise the host and folder of the current request are used, so labels printed
+// while browsing at http://192.168.x.x/... open on phones on the same network.
+function baseUrl(): string
+{
+    $configured = rtrim((string) getenv('BASE_URL'), '/');
+    if ($configured !== '') {
+        return $configured;
+    }
+    $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+    if (!preg_match('/^[A-Za-z0-9.-]+(:\d{1,5})?$|^\[[0-9A-Fa-f:.]+\](:\d{1,5})?$/D', $host)) {
+        $host = 'localhost';
+    }
+    $https = ($_SERVER['HTTPS'] ?? '') !== '' && $_SERVER['HTTPS'] !== 'off';
+    $dir = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/')), '/');
+    return ($https ? 'https' : 'http') . '://' . $host . $dir;
+}
+function assetUrl(int $id): string
+{
+    return baseUrl() . '/' . url('asset', ['id' => $id]);
+}
 function url(string $page, array $args = []): string
 {
     return '?' . http_build_query(['p' => $page] + $args);

@@ -149,7 +149,8 @@ function dashboard(): void
     $scopeName = $batches[$batch] ?? 'Unknown batch';
     $filter = '<form class="overview-filter">' . hide('p', 'home') .
         selectBox('Inventory scope', 'batch', $batches, $batch) . '<button>Apply</button></form>';
-    $metric = '<section class="overview-summary"><div class="overview-top"><h2>Equipment readiness</h2>' .
+    $reviews = count(conditionReviewRows());
+    $metric = '<section class="overview-summary" data-live="readiness"><div class="overview-top"><h2>Equipment readiness</h2>' .
         $filter . '</div><div class="overview-grid"><div class="overview-rate"><strong>' .
         ($pct === null ? '—' : e($pct) . '<small>%</small>') . '</strong><p>' .
         ($total ? e("$good of $total registered units are serviceable") : 'No registered units in this scope') .
@@ -161,24 +162,33 @@ function dashboard(): void
             '<b>' . $n . '</b><span aria-hidden="true">›</span></a>';
     }
     $metric .= '</div></div><div class="overview-foot"><span>Active fault tickets <b>' . (int)$open .
-        '</b></span><small>Open and in progress · ' . e($scopeName) . '</small></div></section>';
-    $body = '';
+        '</b></span><small>Open and in progress · ' . e($scopeName) . '</small>' .
+        ($reviews
+            ? '<span class="review-flag">Conditions awaiting custodian review <b>' . $reviews . '</b></span><small>School-wide · the readiness rate may be overstated until reviewed</small>'
+            : '') .
+        '</div></section>';
+    $body = '<p class="live-status no-print" data-live-status aria-live="polite">Live · updated ' . date('g:i:s A') . '</p>';
+    $warranty = liveSection('warranty', 'Warranties ended or ending within ' . WARRANTY_WINDOW_DAYS . ' days', warrantyWatch());
     if ($role === 'ICT') {
         $body .=
             '<div class="actions">' .
             linkTo('Receive delivery', 'receive', [], 'button') .
             linkTo('Work on fault tickets', 'tickets', ['view' => 'active'], 'button light') .
+            linkTo('Maintenance log', 'maintenance', [], 'button light') .
             '</div>' .
-            section('School-wide technical queue', ticketTable(true, 8)) .
-            section('Recent school-wide deliveries', deliveryTable(4)) . $metric;
+            liveSection('tickets', 'School-wide technical queue', ticketTable(true, 8)) .
+            $warranty .
+            liveSection('deliveries', 'Recent school-wide deliveries', deliveryTable(4)) . $metric;
     } elseif ($role === 'Property') {
         $body .=
             '<div class="actions">' .
             linkTo('Issue equipment', 'handover', [], 'button') .
             linkTo('Receive a return', 'register', ['assignment' => 'Assigned'], 'button light') .
             linkTo('Physical count', 'counts', [], 'button light') .
+            linkTo('Inventory report', 'inventory', [], 'button light') .
             '</div>' .
-            $metric . section('Recent school-wide handovers', documentTable(5));
+            liveSection('condition-review', 'Condition review needed', conditionReview()) .
+            $metric . liveSection('handovers', 'Recent school-wide handovers', documentTable(5));
     } else {
         $r = [];
         $stats = rows(
@@ -194,9 +204,16 @@ function dashboard(): void
             }
             $r[] = $line;
         }
+        $exportArgs = $batch ? ['batch' => $batch] : [];
         $body .=
-            $metric . section('Batch breakdown', table(['Batch', 'Expected', 'Registered', ...STATES], $r)) .
-            section('School-wide physical inventories', countsTable());
+            '<div class="actions">' .
+            linkTo('Current inventory report', 'inventory', $exportArgs, 'button') .
+            linkTo('Export inventory CSV', 'inventory_csv', $exportArgs, 'button light') .
+            linkTo('Maintenance log', 'maintenance', [], 'button light') .
+            '</div>' .
+            $metric . liveSection('batches', 'Batch breakdown', table(['Batch', 'Expected', 'Registered', ...STATES], $r)) .
+            $warranty .
+            liveSection('counts', 'Annual physical inventories (Division Office submission)', countsTable());
     }
     page(
         $role === 'Head' ? 'School readiness' : ($role === 'ICT' ? 'ICT workspace' : 'Property workspace'),

@@ -190,11 +190,7 @@ function countPage(string $route): void
                 '<option value="' .
                 e($r['code']) .
                 '" data-url="' .
-                e(
-                    rtrim(getenv('BASE_URL') ?: 'http://localhost:8080', '/') .
-                        '/' .
-                        url('asset', ['id' => $r['asset_id']]),
-                ) .
+                e($r['asset_id'] ? assetUrl((int) $r['asset_id']) : '') .
                 '">' .
                 e($r['model']) .
                 '</option>';
