@@ -203,7 +203,6 @@ function page(string $title, string $body, string $route = '', string $descripti
         '</b><small>' .
         e(ROLES[$u['role']]) .
         '</small>' .
-        linkTo('Change password', 'password', [], $route === 'password' ? 'current' : '') .
         form('logout', '', 'Sign out') .
         '</div></aside><main id="main">' . $back . '<div class="heading"><h1>' .
         e($title) .
