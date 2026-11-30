@@ -90,39 +90,9 @@ function authenticate(array $p): void
         fail('Check your username and password.', 401);
     }
     $next = $_SESSION['next'] ?? url('home');
-    // An initial password equal to the username (e.g. superadmin/superadmin) is public;
-    // require a new one before any other work.
-    $mustChange = strcasecmp($pw, $login) === 0;
     session_regenerate_id(true);
     $_SESSION = ['uid' => $ok, 'csrf' => bin2hex(random_bytes(32)), 'active' => time(), 'signed_in' => time()];
-    if ($mustChange) {
-        $_SESSION['must_change'] = true;
-        $next = url('password');
-    }
     redirectResult($next);
-}
-function changePassword(array $p): string
-{
-    $u = user();
-    $row = one('SELECT password_hash FROM users WHERE id=? FOR UPDATE', [$u['id']]);
-    if (!password_verify(take($p, 'current', 256), $row['password_hash'])) {
-        fail('Your current password is incorrect.');
-    }
-    $new = take($p, 'new_password', 72);
-    if (strlen($new) < 12) {
-        fail('Use a new password of 12–72 bytes.');
-    }
-    if (!hash_equals($new, take($p, 'confirm_password', 72))) {
-        fail('The new passwords do not match.');
-    }
-    if (strcasecmp($new, $u['login']) === 0 || password_verify($new, $row['password_hash'])) {
-        fail('Choose a password different from your username and current password.');
-    }
-    sql('UPDATE users SET password_hash=? WHERE id=?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
-    event(null, 'Password changed', 'Account #' . $u['id']);
-    unset($_SESSION['must_change']);
-    session_regenerate_id(true);
-    return url('home');
 }
 try {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -138,13 +108,6 @@ try {
             $_SESSION = [];
             session_destroy();
             redirectResult('?');
-        }
-        // Handled outside rememberAction so password text is never hashed into the requests table.
-        if ($action === 'password') {
-            redirectResult(tx(fn() => changePassword($_POST)));
-        }
-        if (!empty($_SESSION['must_change'])) {
-            fail('Change your initial password before continuing.', 403);
         }
         if (in_array($action, ['review_receive', 'review_issue'], true)) {
             redirectResult(stageReview(substr($action, 7), $_POST));
@@ -184,13 +147,7 @@ try {
         exit();
     }
     $u = user();
-    if (!empty($_SESSION['must_change']) && $route !== 'password') {
-        redirectResult(url('password'));
-    }
     switch ($route) {
-        case 'password':
-            passwordPage();
-            break;
         case 'home':
             dashboard();
             break;
