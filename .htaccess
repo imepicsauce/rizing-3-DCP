@@ -1,1 +1,7 @@
 Options -Indexes
+
+# Never serve version-control data, SQL dumps or other hidden files.
+RedirectMatch 404 "(^|/)\.(git|svn|hg)(/|$)"
+<FilesMatch "\.(sql|bak|log|md|cmd)$">
+    Require all denied
+</FilesMatch>

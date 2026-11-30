@@ -105,6 +105,15 @@ td small,
   display: block;
   color: #556079;
 }
+.account > a {
+  display: block;
+  margin-top: 8px;
+  font-size: 0.9em;
+  color: #000098;
+}
+.account > a.current {
+  font-weight: 600;
+}
 .account form,
 .account .submit {
   margin: 3px 0;
@@ -833,3 +842,6 @@ body:has(.overview-summary) .shell > * {min-width:0}
   .shell { grid-template-columns: minmax(0, 1fr); }
   .shell > * { min-width: 0; }
 }
+.live-status {margin:0 0 10px;font-size:.85rem;color:#536079}
+.live-status::before {content:"";display:inline-block;width:8px;height:8px;margin-right:7px;border-radius:50%;background:#2e9d5b;vertical-align:1px}
+.overview-foot .review-flag {color:#805500;font-weight:600}

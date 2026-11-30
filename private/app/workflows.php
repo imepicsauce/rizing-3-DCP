@@ -96,8 +96,9 @@ function observe(array $p): string
     $id = integer($p, 'id');
     countSession($id, true);
     $scan = take($p, 'code', 2048);
-    $base = rtrim(getenv('BASE_URL') ?: 'http://localhost:8080', '/');
-    if (str_starts_with($scan, $base . '/?')) {
+    // A scanned label is a full URL. Accept it whatever host it was printed under
+    // (localhost or the PC's network address); only the asset query matters.
+    if (preg_match('#^https?://#i', $scan)) {
         parse_str((string) parse_url($scan, PHP_URL_QUERY), $query);
         if (($query['p'] ?? '') !== 'asset') {
             fail('Scan a school asset label or enter the asset ID.');
